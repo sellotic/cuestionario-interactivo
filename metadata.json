@@ -1,5 +1,4 @@
 {
   "name": "Generador de Cuestionarios Interactivo",
-  "description": "Una aplicación web que genera un cuestionario interactivo de selección múltiple basado en el contenido de un video de YouTube, utilizando la API de Gemini para crear las preguntas.",
-  "requestFramePermissions": []
+  "description": "Una aplicación web que genera un cuestionario interactivo de selección múltiple basado en el contenido de un video de YouTube, utilizando la API de Gemini para crear las preguntas."
 }

@@ -1,7 +1,7 @@
 
 <!DOCTYPE html>
 <html lang="es">
-  <head>
+<head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -11,23 +11,354 @@
       body {
         font-family: 'Inter', sans-serif;
       }
+      /* Simple fade-in animation */
+      @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      .animate-fade-in {
+        animation: fadeIn 0.5s ease-out forwards;
+      }
     </style>
-     <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <script type="importmap">
-{
-  "imports": {
-    "react/": "https://aistudiocdn.com/react@^19.1.1/",
-    "react": "https://aistudiocdn.com/react@^19.1.1",
-    "react-dom/": "https://aistudiocdn.com/react-dom@^19.1.1/",
-    "@google/genai": "https://aistudiocdn.com/@google/genai@^1.20.0"
-  }
-}
-</script>
 </head>
-  <body class="bg-slate-900 text-white">
+<body class="bg-slate-900 text-white">
     <div id="root"></div>
-    <script type="module" src="/index.tsx"></script>
-  </body>
+
+    <script type="module">
+        import React from "https://esm.sh/react@18.2.0";
+        import ReactDOM from "https://esm.sh/react-dom@18.2.0/client";
+        import { GoogleGenAI, Type } from "https://esm.sh/@google/genai";
+
+        // --- CONFIGURACIÓN IMPORTANTE ---
+        // Pega tu clave de API de Google Gemini en la siguiente línea.
+        // Puedes obtener una en https://aistudio.google.com/
+        const API_KEY = "PEGA_AQUÍ_TU_CLAVE_DE_API_DE_GOOGLE_GEMINI";
+
+        // --- APLICACIÓN REACT ---
+
+        const { useState, useEffect, useCallback } = React;
+
+        const AppState = {
+            WELCOME: 'WELCOME',
+            LOADING: 'LOADING',
+            QUIZ: 'QUIZ',
+            RESULTS: 'RESULTS',
+        };
+        
+        const QUIZ_SCHEMA = {
+          type: Type.OBJECT,
+          properties: {
+            cuestionario: {
+              type: Type.ARRAY,
+              description: "Una lista de preguntas para el cuestionario.",
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  pregunta: { type: Type.STRING, description: "El texto de la pregunta." },
+                  opciones: {
+                    type: Type.ARRAY,
+                    description: "Un arreglo de 4 posibles respuestas en formato de texto.",
+                    items: { type: Type.STRING },
+                  },
+                  respuestaCorrecta: {
+                    type: Type.STRING,
+                    description: "El texto exacto de la respuesta correcta de la lista de opciones.",
+                  },
+                },
+                required: ["pregunta", "opciones", "respuestaCorrecta"],
+              },
+            },
+          },
+          required: ["cuestionario"],
+        };
+        
+        async function generateQuiz(videoUrl, apiKey) {
+          const ai = new GoogleGenAI({ apiKey });
+          try {
+            const prompt = `
+              Basado en el contenido del video de YouTube en la URL "${videoUrl}" sobre el tema de 'qué es un algoritmo', genera un cuestionario interactivo.
+              Por favor, crea 5 preguntas de selección múltiple que evalúen la comprensión de los conceptos clave presentados. Cada pregunta debe tener 4 opciones, con solo una respuesta correcta.
+              Los temas a cubrir deben incluir:
+              - La definición fundamental de un algoritmo.
+              - Las características esenciales de un algoritmo (preciso, finito, definido).
+              - Ejemplos de algoritmos en la vida cotidiana.
+              - La diferencia entre un algoritmo y un programa de computadora.
+              Devuelve el resultado estrictamente en formato JSON que se ajuste al esquema proporcionado. Asegúrate de que el texto de 'respuestaCorrecta' coincida exactamente con uno de los textos en el arreglo de 'opciones'.
+            `;
+
+            const response = await ai.models.generateContent({
+              model: "gemini-2.5-flash",
+              contents: prompt,
+              config: {
+                responseMimeType: "application/json",
+                responseSchema: QUIZ_SCHEMA,
+              },
+            });
+
+            const jsonString = response.text;
+            const parsedJson = JSON.parse(jsonString);
+
+            if (parsedJson && parsedJson.cuestionario) {
+              return parsedJson.cuestionario;
+            } else {
+              console.error("Respuesta JSON inesperada:", parsedJson);
+              throw new Error("El formato de la respuesta de la API no es válido.");
+            }
+          } catch (error) {
+            console.error("Error al generar el cuestionario:", error);
+            throw new Error("No se pudo conectar con el servicio de IA. Revisa tu clave de API y vuelve a intentarlo.");
+          }
+        };
+
+        const CheckCircleIcon = (props) => (
+          React.createElement('svg', { xmlns: "http://www.w3.org/2000/svg", fill: "none", viewBox: "0 0 24 24", strokeWidth: 1.5, stroke: "currentColor", ...props },
+            React.createElement('path', { strokeLinecap: "round", strokeLinejoin: "round", d: "M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" })
+          )
+        );
+
+        const XCircleIcon = (props) => (
+          React.createElement('svg', { xmlns: "http://www.w3.org/2000/svg", fill: "none", viewBox: "0 0 24 24", strokeWidth: 1.5, stroke: "currentColor", ...props },
+            React.createElement('path', { strokeLinecap: "round", strokeLinejoin: "round", d: "m9.75 9.75 4.5 4.5m0-4.5-4.5 4.5M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" })
+          )
+        );
+
+        const WelcomeScreen = ({ onStart, error }) => {
+          const [videoUrl, setVideoUrl] = useState('https://youtu.be/Rixp5zr4YJU');
+
+          const handleSubmit = (e) => {
+            e.preventDefault();
+            if (videoUrl.trim()) {
+              onStart(videoUrl);
+            }
+          };
+
+          return (
+            React.createElement('div', { className: "bg-slate-800 p-8 rounded-2xl shadow-2xl text-center border border-slate-700 animate-fade-in" },
+              React.createElement('h1', { className: "text-4xl font-bold text-cyan-400 mb-4" }, "Generador de Cuestionarios AI"),
+              React.createElement('p', { className: "text-slate-300 mb-8 max-w-md mx-auto" }, "Pega la URL de un video de YouTube para generar automáticamente un cuestionario interactivo sobre su contenido."),
+              React.createElement('form', { onSubmit: handleSubmit, className: "flex flex-col gap-4" },
+                React.createElement('input', {
+                  type: "text",
+                  value: videoUrl,
+                  onChange: (e) => setVideoUrl(e.target.value),
+                  placeholder: "https://youtube.com/watch?v=...",
+                  className: "w-full bg-slate-700 text-white placeholder-slate-400 p-4 rounded-lg border-2 border-slate-600 focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 transition-all",
+                }),
+                React.createElement('button', {
+                  type: "submit",
+                  disabled: !videoUrl.trim(),
+                  className: "w-full bg-cyan-500 hover:bg-cyan-600 text-white font-bold py-3 px-4 rounded-lg transition-all duration-300 shadow-lg hover:shadow-cyan-500/50 disabled:bg-slate-600 disabled:cursor-not-allowed disabled:shadow-none",
+                }, "Generar Cuestionario")
+              ),
+              error && React.createElement('div', { className: "mt-6 bg-red-900/50 border border-red-700 text-red-300 px-4 py-3 rounded-lg text-left" },
+                React.createElement('p', null, React.createElement('span', { className: "font-bold" }, "Error: "), error)
+              )
+            )
+          );
+        };
+        
+        const LoadingScreen = () => {
+          const loadingMessages = [
+              "Analizando el contenido del video...",
+              "Identificando conceptos clave...",
+              "Generando preguntas desafiantes...",
+              "Creando opciones de respuesta...",
+              "Casi listo para empezar..."
+          ];
+          const [messageIndex, setMessageIndex] = useState(0);
+
+          useEffect(() => {
+              const interval = setInterval(() => {
+                  setMessageIndex(prevIndex => (prevIndex + 1) % loadingMessages.length);
+              }, 2500);
+              return () => clearInterval(interval);
+          }, []);
+
+          const LoadingSpinner = () => React.createElement('div', { className: "w-16 h-16 border-4 border-t-4 border-slate-600 border-t-cyan-400 rounded-full animate-spin" });
+
+          return (
+              React.createElement('div', { className: "flex flex-col items-center justify-center text-center gap-6 p-8" },
+                  React.createElement(LoadingSpinner, null),
+                  React.createElement('h2', { className: "text-2xl font-semibold text-slate-200" }, "Creando tu cuestionario..."),
+                  React.createElement('p', { className: "text-slate-400 transition-opacity duration-500" }, loadingMessages[messageIndex])
+              )
+          );
+        };
+
+        const QuizScreen = ({ questions, onComplete }) => {
+          const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+          const [selectedAnswer, setSelectedAnswer] = useState(null);
+          const [isAnswered, setIsAnswered] = useState(false);
+          const [score, setScore] = useState(0);
+
+          const currentQuestion = questions[currentQuestionIndex];
+          const isCorrect = selectedAnswer === currentQuestion.respuestaCorrecta;
+
+          const handleAnswerSelect = (option) => {
+            if (isAnswered) return;
+            setSelectedAnswer(option);
+            setIsAnswered(true);
+            if (option === currentQuestion.respuestaCorrecta) {
+              setScore(prevScore => prevScore + 1);
+            }
+          };
+
+          const handleNextQuestion = () => {
+            if (currentQuestionIndex < questions.length - 1) {
+              setCurrentQuestionIndex(prevIndex => prevIndex + 1);
+              setSelectedAnswer(null);
+              setIsAnswered(false);
+            } else {
+              onComplete(score);
+            }
+          };
+
+          const getButtonClass = (option) => {
+            if (!isAnswered) return "bg-slate-700 hover:bg-slate-600";
+            if (option === currentQuestion.respuestaCorrecta) return "bg-green-500/80 ring-2 ring-green-400";
+            if (option === selectedAnswer && !isCorrect) return "bg-red-500/80 ring-2 ring-red-400";
+            return "bg-slate-700 opacity-60";
+          };
+          
+          const progressBarWidth = `${((currentQuestionIndex + 1) / questions.length) * 100}%`;
+
+          return (
+            React.createElement('div', { className: "bg-slate-800 p-8 rounded-2xl shadow-2xl w-full border border-slate-700 animate-fade-in" },
+                React.createElement('div', { className: "mb-6" },
+                    React.createElement('div', { className: "flex justify-between items-center mb-2 text-slate-400" },
+                        React.createElement('span', null, `Pregunta ${currentQuestionIndex + 1} de ${questions.length}`),
+                        React.createElement('span', null, `Puntaje: ${score}`)
+                    ),
+                    React.createElement('div', { className: "w-full bg-slate-700 rounded-full h-2.5" },
+                        React.createElement('div', { className: "bg-cyan-500 h-2.5 rounded-full transition-all duration-500 ease-out", style: { width: progressBarWidth } })
+                    )
+                ),
+              React.createElement('h2', { className: "text-2xl font-bold text-slate-100 mb-6" }, currentQuestion.pregunta),
+              React.createElement('div', { className: "grid grid-cols-1 md:grid-cols-2 gap-4" },
+                currentQuestion.opciones.map((option, index) => (
+                  React.createElement('button', {
+                    key: index,
+                    onClick: () => handleAnswerSelect(option),
+                    disabled: isAnswered,
+                    className: `p-4 rounded-lg text-left text-white font-medium transition-all duration-300 ${getButtonClass(option)} disabled:cursor-not-allowed flex items-center justify-between`
+                  },
+                    React.createElement('span', null, option),
+                    isAnswered && option === currentQuestion.respuestaCorrecta && React.createElement(CheckCircleIcon, { className: "h-6 w-6 text-green-200" }),
+                    isAnswered && option === selectedAnswer && !isCorrect && React.createElement(XCircleIcon, { className: "h-6 w-6 text-red-200" })
+                  )
+                ))
+              ),
+              isAnswered && (
+                React.createElement('div', { className: "mt-6 text-center animate-fade-in" },
+                    React.createElement('button', {
+                        onClick: handleNextQuestion,
+                        className: "bg-cyan-500 hover:bg-cyan-600 text-white font-bold py-3 px-8 rounded-lg transition-all duration-300 shadow-lg hover:shadow-cyan-500/50"
+                    }, currentQuestionIndex < questions.length - 1 ? 'Siguiente Pregunta' : 'Ver Resultados')
+                )
+              )
+            )
+          );
+        };
+        
+        const ResultsScreen = ({ onRestart, totalQuestions, score }) => {
+          const percentage = Math.round((score / totalQuestions) * 100);
+          let message = "¡Sigue estudiando!";
+          if (percentage > 50) message = "¡Buen trabajo!";
+          if (percentage > 80) message = "¡Excelente, dominas el tema!";
+          if (percentage === 100) message = "¡Perfecto! ¡Felicitaciones!";
+
+          return (
+            React.createElement('div', { className: "bg-slate-800 p-8 rounded-2xl shadow-2xl text-center border border-slate-700 animate-fade-in" },
+              React.createElement('h1', { className: "text-4xl font-bold text-cyan-400 mb-2" }, "¡Cuestionario Completado!"),
+              React.createElement('p', { className: "text-slate-300 mb-4 text-lg" }, message),
+              
+              React.createElement('div', { className: "w-32 h-32 mx-auto mb-6 bg-slate-700 rounded-full flex items-center justify-center text-4xl font-bold text-white" },
+                 `${score}/${totalQuestions}`
+              ),
+              React.createElement('p', { className: "text-slate-300 mb-8 text-xl" }, `Tu puntuación fue de ${percentage}%.`),
+
+              React.createElement('button', {
+                onClick: onRestart,
+                className: "w-full max-w-sm mx-auto bg-cyan-500 hover:bg-cyan-600 text-white font-bold py-3 px-4 rounded-lg transition-all duration-300 shadow-lg hover:shadow-cyan-500/50"
+              }, "Crear Otro Cuestionario")
+            )
+          );
+        };
+
+        const App = () => {
+          const [appState, setAppState] = useState(AppState.WELCOME);
+          const [quiz, setQuiz] = useState([]);
+          const [score, setScore] = useState(0);
+          const [error, setError] = useState(null);
+
+          const handleStartQuiz = useCallback(async (videoUrl) => {
+            if (API_KEY === "PEGA_AQUÍ_TU_CLAVE_DE_API_DE_GOOGLE_GEMINI") {
+                setError("Por favor, configura tu clave de API de Google Gemini en el archivo HTML para continuar.");
+                return;
+            }
+            setAppState(AppState.LOADING);
+            setError(null);
+            try {
+              const questions = await generateQuiz(videoUrl, API_KEY);
+              if (questions && questions.length > 0) {
+                setQuiz(questions);
+                setAppState(AppState.QUIZ);
+              } else {
+                throw new Error("No se pudieron generar las preguntas. Inténtalo de nuevo.");
+              }
+            } catch (err) {
+              console.error(err);
+              setError(err instanceof Error ? err.message : "Ocurrió un error desconocido.");
+              setAppState(AppState.WELCOME);
+            }
+          }, []);
+
+          const handleQuizComplete = (finalScore) => {
+            setScore(finalScore);
+            setAppState(AppState.RESULTS);
+          };
+
+          const handleRestart = () => {
+            setQuiz([]);
+            setError(null);
+            setScore(0);
+            setAppState(AppState.WELCOME);
+          };
+          
+          const renderContent = () => {
+            switch (appState) {
+              case AppState.WELCOME:
+                return React.createElement(WelcomeScreen, { onStart: handleStartQuiz, error: error });
+              case AppState.LOADING:
+                return React.createElement(LoadingScreen, null);
+              case AppState.QUIZ:
+                return React.createElement(QuizScreen, { questions: quiz, onComplete: handleQuizComplete });
+              case AppState.RESULTS:
+                return React.createElement(ResultsScreen, { onRestart: handleRestart, totalQuestions: quiz.length, score: score });
+              default:
+                return React.createElement(WelcomeScreen, { onStart: handleStartQuiz, error: error });
+            }
+          };
+
+          return (
+            React.createElement('div', { className: "min-h-screen bg-slate-900 flex items-center justify-center p-4" },
+              React.createElement('div', { className: "w-full max-w-2xl mx-auto" },
+                renderContent()
+              )
+            )
+          );
+        };
+
+        const rootElement = document.getElementById('root');
+        if (rootElement) {
+          const root = ReactDOM.createRoot(rootElement);
+          root.render(React.createElement(App));
+        } else {
+          console.error("Root element not found");
+        }
+    </script>
+</body>
 </html>
